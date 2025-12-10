@@ -2,6 +2,7 @@ import pandas as pd
 import numpy as np
 from sklearn.preprocessing import MinMaxScaler
 from sklearn.preprocessing import MaxAbsScaler
+import talib
 import os
 
 import config
@@ -114,3 +115,150 @@ def macd_single_ticker(data):
     else:
         print('No Crossover')
     return df
+
+def macd_talib(data,ticker):
+    macd, signal, hist = talib.MACD(data[ticker]['Close'])
+
+    return macd, signal, hist
+
+def rsi_talib(data,ticker):
+    rsi = talib.RSI(data[ticker]['Close'])
+    return rsi
+
+# stock_transformation.py - organized by feature type
+
+def calculate_price_features(data, ticker):
+    """Basic price-based features"""
+    features = pd.DataFrame(index=data.index)
+    
+    # Raw prices
+    features['open'] = data[(ticker, 'Open')]
+    features['high'] = data[(ticker, 'High')]
+    features['low'] = data[(ticker, 'Low')]
+    features['close'] = data[(ticker, 'Close')]
+    features['volume'] = data[(ticker, 'Volume')]
+    
+    # Price spreads and ratios
+    features['high_low_ratio'] = (data[(ticker, 'High')] - data[(ticker, 'Low')]) / data[(ticker, 'Low')]
+    features['close_open_ratio'] = (data[(ticker, 'Close')] - data[(ticker, 'Open')]) / data[(ticker, 'Open')]
+    
+    return features
+
+def calculate_technical_indicators(data, ticker):
+    """Technical indicators using TA-Lib"""
+    features = pd.DataFrame(index=data.index)
+    close_prices = data[(ticker, 'Close')]
+    
+    # Momentum indicators
+    features['rsi'] = talib.RSI(close_prices)
+    
+    # MACD
+    macd, signal, hist = talib.MACD(close_prices)
+    features['macd'] = macd
+    features['macd_signal'] = signal
+    features['macd_hist'] = hist
+    
+    # Stochastic
+    slowk, slowd = talib.STOCH(data[(ticker, 'High')], 
+                                data[(ticker, 'Low')], 
+                                close_prices)
+    features['stoch_k'] = slowk
+    features['stoch_d'] = slowd
+    
+    return features
+
+def calculate_moving_averages(data, ticker):
+    """Moving average features"""
+    features = pd.DataFrame(index=data.index)
+    close_prices = data[(ticker, 'Close')]
+    
+    # Simple moving averages
+    features['sma_20'] = talib.SMA(close_prices, timeperiod=20)
+    features['sma_50'] = talib.SMA(close_prices, timeperiod=50)
+    features['sma_200'] = talib.SMA(close_prices, timeperiod=200)
+    
+    # Exponential moving averages
+    features['ema_12'] = talib.EMA(close_prices, timeperiod=12)
+    features['ema_26'] = talib.EMA(close_prices, timeperiod=26)
+    
+    return features
+
+def calculate_bollinger_bands(data, ticker):
+    """Bollinger bands features"""
+    features = pd.DataFrame(index=data.index)
+    close_prices = data[(ticker, 'Close')]
+    
+    upper, middle, lower = talib.BBANDS(close_prices)
+    features['bb_upper'] = upper
+    features['bb_middle'] = middle
+    features['bb_lower'] = lower
+    
+    # Position within bands
+    features['bb_position'] = (close_prices - lower) / (upper - lower)
+    
+    return features
+
+def calculate_volatility_features(data, ticker):
+    """Volatility and return features"""
+    features = pd.DataFrame(index=data.index)
+    close_prices = data[(ticker, 'Close')]
+    
+    returns = close_prices.pct_change()
+    
+    # Using config values
+    features['volatility'] = returns.rolling(window=config.VOLATILITY_WINDOW).std() * np.sqrt(config.TRADING_DAYS_PER_YEAR)
+    features['returns_5d'] = returns.rolling(window=5).mean()
+    features['returns_5d_std'] = returns.rolling(window=5).std()
+    
+    return features
+
+def calculate_volume_features(data, ticker):
+    """Volume-based features"""
+    features = pd.DataFrame(index=data.index)
+    
+    volume = data[(ticker, 'Volume')]
+    close = data[(ticker, 'Close')]
+    
+    features['volume_ratio'] = volume / volume.rolling(20).mean()
+    features['obv'] = talib.OBV(close, volume)
+    
+    return features
+
+def create_derived_features(price_features, ma_features):
+    """Create interaction/derived features from base features"""
+    features = pd.DataFrame(index=price_features.index)
+    
+    # Price relative to moving averages
+    features['close_to_sma50'] = price_features['close'] / ma_features['sma_50']
+    features['close_to_sma200'] = price_features['close'] / ma_features['sma_200']
+    
+    # Moving average crossovers
+    features['golden_cross'] = (ma_features['sma_50'] > ma_features['sma_200']).astype(int)
+    
+    return features
+
+def combine_all_features(data, ticker):
+    """Main function that orchestrates all feature creation"""
+    # Get base features
+    price_features = calculate_price_features(data, ticker)
+    technical = calculate_technical_indicators(data, ticker)
+    ma_features = calculate_moving_averages(data, ticker)
+    bb_features = calculate_bollinger_bands(data, ticker)
+    volatility = calculate_volatility_features(data, ticker)
+    volume = calculate_volume_features(data, ticker)
+    
+    # Get derived features
+    derived = create_derived_features(price_features, ma_features)
+    
+    # Combine all
+    all_features = pd.concat([
+        price_features,
+        technical,
+        ma_features,
+        bb_features,
+        volatility,
+        volume,
+        derived
+    ], axis=1)
+    
+    return all_features
