@@ -1,28 +1,60 @@
-from sklearn.tree import DecisionTreeClassifier
-from sklearn.utils import resample
+"""
+randforest.py
+Implements the Random Forest model for stock direction prediction.
+"""
 
-'''
-Data to predict when using random forest:
-- Stock price movement (up/down) based on historical data
-Most common prediction is the 50 days moving average and the 200 days moving average
-'''
+import pandas as pd
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
 
 
-class RandForest:
-    def __init__(self, n_trees=100, max_depth=None):
-        self.n_trees = n_trees
-        self.max_depth = max_depth
-        self.trees = []
+def train_random_forest(features: pd.DataFrame):
+    """
+    Train and evaluate a Random Forest Classifier on prepared features.
+    Args:
+        features (pd.DataFrame): DataFrame containing predictors and 'target' column
+    Returns:
+        model (RandomForestClassifier): trained model
+        metrics (dict): accuracy and evaluation metrics
+    """
 
-    def fit(self, X, y):
-        self.trees = []
-        for _ in range(self.n_trees):
-            X_sample, y_sample = resample(X, y)
-            tree = DecisionTreeClassifier(max_depth=self.max_depth)
-            tree.fit(X_sample, y_sample)
-            self.trees.append(tree)
+    # Split into input X and target y
+    X = features.drop(columns=['target'])
+    y = features['target']
 
-    def predict(self, X):
-        import numpy as np
-        tree_preds = np.array([tree.predict(X) for tree in self.trees])
-        return np.squeeze(np.apply_along_axis(lambda x: np.bincount(x).argmax(), axis=0, arr=tree_preds))
+    # Split chronologically (better for time-series)
+    split_idx = int(len(X) * 0.8)
+    X_train, X_test = X.iloc[:split_idx], X.iloc[split_idx:]
+    y_train, y_test = y.iloc[:split_idx], y.iloc[split_idx:]
+
+    # Initialize Random Forest model
+    rf = RandomForestClassifier(
+        n_estimators=200,
+        max_depth=10,
+        min_samples_split=20,
+        min_samples_leaf=10,
+        max_features='sqrt',
+        class_weight='balanced',
+        random_state=42,
+        n_jobs=-1
+    )
+
+    # Fit model
+    rf.fit(X_train, y_train)
+
+    # Predictions
+    y_pred = rf.predict(X_test)
+
+    # Evaluation
+    accuracy = accuracy_score(y_test, y_pred)
+    report = classification_report(y_test, y_pred, output_dict=True)
+    matrix = confusion_matrix(y_test, y_pred)
+
+    # Collect metrics
+    metrics = {
+        'accuracy': accuracy,
+        'report': report,
+        'confusion_matrix': matrix
+    }
+
+    return rf, metrics
