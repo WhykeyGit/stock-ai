@@ -132,11 +132,11 @@ def calculate_price_features(data, ticker):
     features = pd.DataFrame(index=data.index)
     
     # Raw prices
-    features['open'] = data[(ticker, 'Open')]
-    features['high'] = data[(ticker, 'High')]
-    features['low'] = data[(ticker, 'Low')]
-    features['close'] = data[(ticker, 'Close')]
-    features['volume'] = data[(ticker, 'Volume')]
+    # features['open'] = data[(ticker, 'Open')]
+    # features['high'] = data[(ticker, 'High')]
+    # features['low'] = data[(ticker, 'Low')]
+    # features['close'] = data[(ticker, 'Close')]
+    # features['volume'] = data[(ticker, 'Volume')]
     
     # Price spreads and ratios
     features['high_low_ratio'] = (data[(ticker, 'High')] - data[(ticker, 'Low')]) / data[(ticker, 'Low')]
@@ -168,20 +168,32 @@ def calculate_technical_indicators(data, ticker):
     return features
 
 def calculate_moving_averages(data, ticker):
-    """Moving average features"""
-    features = pd.DataFrame(index=data.index)
-    close_prices = data[(ticker, 'Close')]
+     """Moving average features"""
+     features = pd.DataFrame(index=data.index)
+     close_prices = data[(ticker, 'Close')]
     
-    # Simple moving averages
-    features['sma_20'] = talib.SMA(close_prices, timeperiod=20)
-    features['sma_50'] = talib.SMA(close_prices, timeperiod=50)
-    features['sma_200'] = talib.SMA(close_prices, timeperiod=200)
+    # Calculate MAs (but don't include as features)
+     sma_50 = talib.SMA(close_prices, timeperiod=50)
+     sma_200 = talib.SMA(close_prices, timeperiod=200)
     
-    # Exponential moving averages
-    features['ema_12'] = talib.EMA(close_prices, timeperiod=12)
-    features['ema_26'] = talib.EMA(close_prices, timeperiod=26)
+    # Only include ratios (normalized):
+     features['close_to_sma50'] = close_prices / sma_50
+     features['close_to_sma200'] = close_prices / sma_200
+     features['golden_cross'] = (sma_50 > sma_200).astype(int)
+    # """Moving average features"""
+    # features = pd.DataFrame(index=data.index)
+    # close_prices = data[(ticker, 'Close')]
     
-    return features
+    # # Simple moving averages
+    # features['sma_20'] = talib.SMA(close_prices, timeperiod=20)
+    # features['sma_50'] = talib.SMA(close_prices, timeperiod=50)
+    # features['sma_200'] = talib.SMA(close_prices, timeperiod=200)
+    
+    # # Exponential moving averages
+    # features['ema_12'] = talib.EMA(close_prices, timeperiod=12)
+    # features['ema_26'] = talib.EMA(close_prices, timeperiod=26)
+     return features
+
 
 def calculate_bollinger_bands(data, ticker):
     """Bollinger bands features"""
@@ -189,9 +201,9 @@ def calculate_bollinger_bands(data, ticker):
     close_prices = data[(ticker, 'Close')]
     
     upper, middle, lower = talib.BBANDS(close_prices)
-    features['bb_upper'] = upper
-    features['bb_middle'] = middle
-    features['bb_lower'] = lower
+    # features['bb_upper'] = upper
+    # features['bb_middle'] = middle
+    # features['bb_lower'] = lower
     
     # Position within bands
     features['bb_position'] = (close_prices - lower) / (upper - lower)
@@ -220,22 +232,21 @@ def calculate_volume_features(data, ticker):
     close = data[(ticker, 'Close')]
     
     features['volume_ratio'] = volume / volume.rolling(20).mean()
-    features['obv'] = talib.OBV(close, volume)
+
+#  # Calculate OBV
+#     obv = talib.OBV(close, volume)
+    
+#     # Normalize OBV: use percentage change or rolling z-score
+#     # Option A: Percentage change from 20-day moving average
+#     obv_ma = obv.rolling(20).mean()
+#     features['obv_ratio'] = obv / obv_ma
     
     return features
 
 def create_derived_features(price_features, ma_features):
     """Create interaction/derived features from base features"""
-    features = pd.DataFrame(index=price_features.index)
-    
-    # Price relative to moving averages
-    features['close_to_sma50'] = price_features['close'] / ma_features['sma_50']
-    features['close_to_sma200'] = price_features['close'] / ma_features['sma_200']
-    
-    # Moving average crossovers
-    features['golden_cross'] = (ma_features['sma_50'] > ma_features['sma_200']).astype(int)
-    
-    return features
+    # Features already created in calculate_moving_averages
+    return pd.DataFrame(index=price_features.index)
 
 def combine_all_features(data, ticker):
     """Main function that orchestrates all feature creation"""
